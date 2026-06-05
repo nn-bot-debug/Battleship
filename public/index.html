@@ -13,6 +13,12 @@
     <div id="pivotContainer"></div>
     <script>
         const socket = io();
+        socket.on('gameReady', (data) => {
+            alert(data.message);
+        });
+        socket.on('opponentLeft', (data) => {
+            alert(data.message);
+        })
         const pivot = new WebDataRocks({
             container: "#pivotContainer",
             toolbar: true

@@ -8,21 +8,164 @@
     <script src="https://cdn.webdatarocks.com/latest/webdatarocks.toolbar.min.js"></script>
     <script src="https://cdn.webdatarocks.com/latest/webdatarocks.js"></script>
     <script src="/socket.io/socket.io.js"></script>
+    <style>
+        .wdr-handle,
+        .wdr-sheet-selection-canvas,
+        .wdr-selection,
+        .wdr-auto-calculation-bar {
+            display: none !important;
+        }
+
+        .wdr-header {
+            background-color: #cfd5da !important;
+            color: #11022d !important;
+            font-size: 18px !important;
+            text-align: center !important;
+            padding-right: 4px !important;
+            padding-top: 12px !important;
+        }
+
+        .game-container {
+            display: flex;
+            justify-content: center;
+            gap: 50px;
+            margin-top: 5px;
+            transform-origin: top center;
+            display: flex;
+            flex-wrap: wrap;
+        }
+
+        body {
+            background-color: #0c2a47;
+        }
+
+        #opponentBoard #wdr-rows-filter > div > div {
+            background-color: #470c0c !important;
+        }
+        
+        #playerBoard #wdr-rows-filter > div > div {
+            background-color: #17470c !important;
+        }
+
+        .wdr-cell.water { background-color: #68A6E0 !important; cursor: pointer; }
+        .wdr-cell.ship { background-color: #8B4513 !important; }
+        .wdr-cell.hit { background-color: #FF0000 !important; }
+        .wdr-cell.miss { background-color: #FFFFFF !important; }
+        .wdr-cell.destroyed { background-color: #000000 !important; }
+
+        .wdr-cell.water:hover {
+            background-color: #8cbff2 !important;
+        }
+
+        .wdr-cell.ship, 
+        .wdr-cell.hit, 
+        .wdr-cell.miss, 
+        .wdr-cell.destroyed {
+            cursor: default !important;
+        }
+
+        </style>
 </head>
 <body>
-    <div id="pivotContainer"></div>
+    <div class="game-container">
+        <div id="playerBoard"></div>
+        <div id="opponentBoard"></div>
+    </div>
     <script>
+        const statusClasses = {
+            0: "water",
+            1: "ship",
+            2: "hit",
+            3: "miss",
+            4: "destroyed"
+        };
+
         const socket = io();
         socket.on('gameReady', (data) => {
             alert(data.message);
         });
         socket.on('opponentLeft', (data) => {
             alert(data.message);
-        })
-        const pivot = new WebDataRocks({
-            container: "#pivotContainer",
-            toolbar: true
         });
+
+        function customizeGrid(cell, data) {
+            if (data.type === "value") {
+                cell.text = "";
+                if (statusClasses[data.value] !== undefined) {
+                    cell.addClass(statusClasses[data.value]);
+                }
+            }
+        }
+
+        function generateBoardData() {
+            let data = [];
+            const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
+            
+            for (let i = 1; i <= 10; i++) {        
+                for (let j = 0; j < 10; j++) { 
+                    data.push({ 
+                        "Row": i, 
+                        "Column": letters[j], 
+                        "Status": 0 
+                    });
+                }
+            } 
+            return data;
+        }
+
+        function getTableSizes() {
+            let columns = [];
+            let rows = [];
+            for (let i = 0; i <= 10; i++) {
+                columns.push({ idx: i, width: 50 });
+                rows.push({ idx: i, height: 50 });
+            }
+            return { columns: columns, rows: rows };
+        }
+
+        const commonReportConfig = {
+            dataSource: {
+                data: generateBoardData()
+            },
+            slice: {
+                rows: [{ uniqueName: "Row" }],
+                columns: [{ uniqueName: "Column" }],
+                measures: [{ uniqueName: "Status"}]
+            },
+            tableSizes: getTableSizes(),
+            options: {
+                grid: {
+                    type: "classic",
+                    showHeaders: false,
+                    showTotals: "off",
+                    showGrandTotals: "off",
+                    showHierarchyCaptions: false,
+                    showScroll: "off"
+                },
+                configuratorButton: false,
+                drillThrough: false,
+                sorting: false
+            }
+        };
+
+        const playerPivot = new WebDataRocks({
+            width: "552px",
+            height: "552px",
+            container: "#playerBoard",
+            toolbar: false,
+            report: commonReportConfig,
+            customizeCell: customizeGrid
+        });
+
+        const opponentPivot = new WebDataRocks({
+            width: "552px",
+            height: "552px",
+            container: "#opponentBoard",
+            toolbar: false,
+            report: commonReportConfig,
+            customizeCell: customizeGrid
+        });
+
     </script>
 </body>
 </html>

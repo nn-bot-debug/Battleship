@@ -60,6 +60,11 @@ io.on('connection', (socket) => {
     if (!currentRoomId) return;
 
     const room = games[currentRoomId];
+
+    if (room.currentTurn !== socket.id) {
+        return;
+    }
+
     const targetBoard = isPlayer1 ? room.board2 : room.board1;
     const targetSocketId = isPlayer1 ? room.player2 : room.player1;
 
@@ -70,12 +75,15 @@ io.on('connection', (socket) => {
     if (cellIndex !== -1) {
       const cell = targetBoard[cellIndex];
       let newStatus = cell.Status;
+      let nextTurn = room.currentTurn;
 
       if (cell.Status === 1) { 
         newStatus = 2; 
         console.log(`Player ${socket.id} HIT at ${data.row}x${data.col}!`);
       } else if (cell.Status === 0) { 
         newStatus = 3; 
+        nextTurn = isPlayer1 ? room.player2 : room.player1;
+        room.currentTurn = nextTurn;
         console.log(`Player ${socket.id} MISSED at ${data.row}x${data.col}!`);
       }
 
@@ -86,7 +94,8 @@ io.on('connection', (socket) => {
         col: data.col,
         status: newStatus,
         shooter: socket.id,
-        target: targetSocketId
+        target: targetSocketId,
+        nextTurn: nextTurn
       });
     }
   });
@@ -133,8 +142,11 @@ function checkBothBoardsReady(roomId) {
     if (room.board1 && room.board2) {
         console.log(`In room ${roomId} both players are ready!`);
         
+        room.currentTurn = room.player1;
+
         io.to(roomId).emit('gameStarted', { 
-            message: "Both players have placed their ships! The battle begins." 
+            message: "Both players have placed their ships! The battle begins.",
+            turn: room.currentTurn
         });
     }
 }

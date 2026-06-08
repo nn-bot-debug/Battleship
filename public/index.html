@@ -24,9 +24,11 @@
                 </button>
             </div>
             <div id="statusMessage" style="text-align: center; color: white; font-size: 18px; display: none; width: 100%; padding: 15px;">
-                    Поле збережено! Очікуємо супротивника...
+                    Field saved! Awaiting opponent...
             </div>
         </div>
+
+        <div id="turnIndicator" style="text-align: center; font-size: 28px; font-weight: bold; padding: 20px; display: none;"></div>
     </div>
     <script>
         const statusClasses = {
@@ -192,6 +194,18 @@
 
         let currentBoardData = generateBoardData();
         let opponentBoardData = generateBoardData();
+        let isMyTurn = false;
+
+        function updateTurnUI() {
+            const indicator = document.getElementById('turnIndicator');
+            if (isMyTurn) {
+                indicator.innerText = "YOUR TURN";
+                indicator.style.color = "#4CAF50";
+            } else {
+                indicator.innerText = "OPPONENT'S TURN";
+                indicator.style.color = "#f44336";
+            }
+        }
 
         document.getElementById('randomizeBtn').addEventListener('click', () => {
             const newGrid = generateShipsGrid();  
@@ -212,6 +226,9 @@
 
         socket.on('gameStarted', (data) => {
             document.getElementById('statusMessage').style.display = 'none';
+            document.getElementById('turnIndicator').style.display = 'block';
+            isMyTurn = (socket.id === data.turn);
+            updateTurnUI();
             alert(data.message);
         });
 
@@ -231,10 +248,18 @@
                     opponentPivot.updateData({ data: JSON.parse(JSON.stringify(opponentBoardData)) });
                 }
             }
+
+            isMyTurn = (socket.id === data.nextTurn);
+            updateTurnUI();
         });
 
         opponentPivot.on("cellclick", function(cell) {
             if (cell && cell.type === "value") {
+
+                if (!isMyTurn) {
+                    console.log("Not your turn!");
+                    return; 
+                }
                 
                 let rowIdx = cell.rowIndex;
                 let colIdx = cell.columnIndex;

@@ -96,6 +96,15 @@ io.on('connection', (socket) => {
         target: targetSocketId,
         nextTurn: nextTurn
       });
+
+      let isGameOver = !targetBoard.some(c => c.Status === 1 || c.Status === 2);
+      
+      if (isGameOver) {
+          console.log(`Game Over in room ${currentRoomId}. Winner: ${socket.id}`);
+          io.to(currentRoomId).emit('gameOver', {
+              winner: socket.id
+          });
+      }
     }
   });
 

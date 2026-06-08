@@ -1,0 +1,55 @@
+.wdr-handle,
+        .wdr-sheet-selection-canvas,
+        .wdr-selection,
+        .wdr-auto-calculation-bar {
+            display: none !important;
+        }
+
+        .wdr-header {
+            background-color: #cfd5da !important;
+            color: #11022d !important;
+            font-size: 18px !important;
+            text-align: center !important;
+            padding-right: 4px !important;
+            padding-top: 12px !important;
+        }
+
+        .game-container {
+            display: flex;
+            justify-content: center;
+            gap: 50px;
+            margin-top: 5px;
+            transform-origin: top center;
+            display: flex;
+            flex-wrap: wrap;
+        }
+
+        body {
+            background-color: #0c2a47;
+        }
+
+        #opponentBoard #wdr-rows-filter > div > div {
+            background-color: #470c0c !important;
+        }
+        
+        #playerBoard #wdr-rows-filter > div > div {
+            background-color: #17470c !important;
+        }
+
+        .wdr-cell.water { background-color: #68A6E0 !important; cursor: pointer; }
+        .wdr-cell.ship { background-color: #8B4513 !important; }
+        .wdr-cell.hit { background-color: #FF0000 !important; }
+        .wdr-cell.miss { background-color: #7e89ac !important; }
+        .wdr-cell.destroyed { background-color: #000000 !important; }
+
+        .wdr-cell.water:hover {
+            background-color: #8cbff2 !important;
+        }
+
+        .wdr-cell.ship, 
+        .wdr-cell.hit, 
+        .wdr-cell.miss, 
+        .wdr-cell.destroyed {
+            cursor: default !important;
+        }
+

@@ -8,68 +8,25 @@
     <script src="https://cdn.webdatarocks.com/latest/webdatarocks.toolbar.min.js"></script>
     <script src="https://cdn.webdatarocks.com/latest/webdatarocks.js"></script>
     <script src="/socket.io/socket.io.js"></script>
-    <style>
-        .wdr-handle,
-        .wdr-sheet-selection-canvas,
-        .wdr-selection,
-        .wdr-auto-calculation-bar {
-            display: none !important;
-        }
-
-        .wdr-header {
-            background-color: #cfd5da !important;
-            color: #11022d !important;
-            font-size: 18px !important;
-            text-align: center !important;
-            padding-right: 4px !important;
-            padding-top: 12px !important;
-        }
-
-        .game-container {
-            display: flex;
-            justify-content: center;
-            gap: 50px;
-            margin-top: 5px;
-            transform-origin: top center;
-            display: flex;
-            flex-wrap: wrap;
-        }
-
-        body {
-            background-color: #0c2a47;
-        }
-
-        #opponentBoard #wdr-rows-filter > div > div {
-            background-color: #470c0c !important;
-        }
-        
-        #playerBoard #wdr-rows-filter > div > div {
-            background-color: #17470c !important;
-        }
-
-        .wdr-cell.water { background-color: #68A6E0 !important; cursor: pointer; }
-        .wdr-cell.ship { background-color: #8B4513 !important; }
-        .wdr-cell.hit { background-color: #FF0000 !important; }
-        .wdr-cell.miss { background-color: #FFFFFF !important; }
-        .wdr-cell.destroyed { background-color: #000000 !important; }
-
-        .wdr-cell.water:hover {
-            background-color: #8cbff2 !important;
-        }
-
-        .wdr-cell.ship, 
-        .wdr-cell.hit, 
-        .wdr-cell.miss, 
-        .wdr-cell.destroyed {
-            cursor: default !important;
-        }
-
-        </style>
+    <link rel="stylesheet" href="game.css">
 </head>
 <body>
     <div class="game-container">
         <div id="playerBoard"></div>
         <div id="opponentBoard"></div>
+        <div style="text-align: center; padding: 15px;">
+            <div id="controlsContainer" style="display: inline-block; margin-left: 20px;">
+                <button id="randomizeBtn" style="padding: 10px 20px; font-size: 16px; cursor: pointer; background-color: #68A6E0; border: none; border-radius: 5px; color: #11022d; font-weight: bold;">
+                    Randomize Ships
+                </button>
+                <button id="saveBtn" style="padding: 10px 20px; font-size: 16px; cursor: pointer; background-color: #4CAF50; border: none; border-radius: 5px; color: white; font-weight: bold; display: none;">
+                    Save & Ready
+                </button>
+            </div>
+            <div id="statusMessage" style="text-align: center; color: white; font-size: 18px; display: none; width: 100%; padding: 15px;">
+                    Поле збережено! Очікуємо супротивника...
+            </div>
+        </div>
     </div>
     <script>
         const statusClasses = {
@@ -99,17 +56,29 @@
 
         function generateBoardData() {
             let data = [];
-            const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
-            
             for (let i = 1; i <= 10; i++) {        
-                for (let j = 0; j < 10; j++) { 
+                for (let j = 1; j <= 10; j++) {
                     data.push({ 
                         "Row": i, 
-                        "Column": letters[j], 
+                        "Column": j, 
                         "Status": 0 
                     });
                 }
             } 
+            return data;
+        }
+
+        function formatGridForWDR(grid) {
+            let data = [];
+            for (let i = 0; i < 10; i++) {
+                for (let j = 0; j < 10; j++) {
+                    data.push({
+                        "Row": i + 1,
+                        "Column": j + 1,
+                        "Status": grid[i][j]
+                    });
+                }
+            }
             return data;
         }
 
@@ -166,6 +135,116 @@
             customizeCell: customizeGrid
         });
 
+        function generateShipsGrid() {
+            const grid = Array(10).fill(null).map(() => Array(10).fill(0));
+         
+            const ships = [4, 3, 3, 2, 2, 2, 1, 1, 1, 1];
+
+            for (let size of ships) {
+                let placed = false;
+                
+                while (!placed) {
+
+                    const isVertical = Math.random() < 0.5;
+                    
+                    const row = Math.floor(Math.random() * 10);
+                    const col = Math.floor(Math.random() * 10);
+
+                    if (canPlaceShip(grid, row, col, size, isVertical)) {
+                        for (let i = 0; i < size; i++) {
+                            if (isVertical) {
+                                grid[row + i][col] = 1;
+                            } else {
+                                grid[row][col + i] = 1;
+                            }
+                        }
+                        placed = true;
+                    }
+                }
+            }
+            return grid;
+        }
+
+        function canPlaceShip(grid, row, col, size, isVertical) {
+            if (isVertical && row + size > 10) return false;
+            if (!isVertical && col + size > 10) return false;
+
+            for (let i = 0; i < size; i++) {
+         
+                let r = isVertical ? row + i : row;
+                let c = isVertical ? col : col + i;
+
+                for (let dr = -1; dr <= 1; dr++) {
+                    for (let dc = -1; dc <= 1; dc++) {
+                        let checkRow = r + dr;
+                        let checkCol = c + dc;
+                        
+                        if (checkRow >= 0 && checkRow < 10 && checkCol >= 0 && checkCol < 10) {
+                            if (grid[checkRow][checkCol] === 1) {
+                                return false;
+                            }
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+
+        let currentBoardData = generateBoardData();
+        let opponentBoardData = generateBoardData();
+
+        document.getElementById('randomizeBtn').addEventListener('click', () => {
+            const newGrid = generateShipsGrid();  
+            currentBoardData = formatGridForWDR(newGrid);
+            
+            playerPivot.updateData({
+                data: currentBoardData
+            });
+
+            document.getElementById('saveBtn').style.display = 'inline-block';
+        });
+
+        document.getElementById('saveBtn').addEventListener('click', () => {
+            document.getElementById('controlsContainer').style.display = 'none';
+            document.getElementById('statusMessage').style.display = 'block';
+            socket.emit('updateField', currentBoardData);
+        });
+
+        socket.on('gameStarted', (data) => {
+            document.getElementById('statusMessage').style.display = 'none';
+            alert(data.message);
+        });
+
+        socket.on('shotResult', (data) => {
+            console.log("SERVER RESPONDED:", data);
+
+            if (data.target === socket.id) {
+                let cellIndex = currentBoardData.findIndex(c => c.Row == data.row && c.Column == data.col);
+                if (cellIndex !== -1) {
+                    currentBoardData[cellIndex].Status = data.status;
+                    playerPivot.updateData({ data: JSON.parse(JSON.stringify(currentBoardData)) });
+                }
+            } else if (data.shooter === socket.id) {
+                let cellIndex = opponentBoardData.findIndex(c => c.Row == data.row && c.Column == data.col);
+                if (cellIndex !== -1) {
+                    opponentBoardData[cellIndex].Status = data.status;
+                    opponentPivot.updateData({ data: JSON.parse(JSON.stringify(opponentBoardData)) });
+                }
+            }
+        });
+
+        opponentPivot.on("cellclick", function(cell) {
+            if (cell && cell.type === "value") {
+                
+                let rowIdx = cell.rowIndex;
+                let colIdx = cell.columnIndex;
+                
+                if (cell.value === 0 || cell.value === 1) { 
+                    console.log("Shooting - row: " + rowIdx + ", column: " + colIdx);
+                    socket.emit('makeShot', { row: rowIdx, col: colIdx });
+                }
+            }
+        });
     </script>
 </body>
 </html>

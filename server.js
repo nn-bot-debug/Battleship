@@ -62,7 +62,7 @@ io.on('connection', (socket) => {
     const room = games[currentRoomId];
 
     if (room.currentTurn !== socket.id) {
-        return;
+      return;
     }
 
     const targetBoard = isPlayer1 ? room.board2 : room.board1;
@@ -74,25 +74,24 @@ io.on('connection', (socket) => {
 
     if (cellIndex !== -1) {
       const cell = targetBoard[cellIndex];
-      let newStatus = cell.Status;
       let nextTurn = room.currentTurn;
+      let updatedCells = [];
 
       if (cell.Status === 1) { 
-        newStatus = 2; 
-        console.log(`Player ${socket.id} HIT at ${data.row}x${data.col}!`);
+        cell.Status = 2;
+        updatedCells = checkAndDestroyShip(targetBoard, data.row, data.col);
+
+        console.log(`Player ${socket.id} HIT/DESTROYED ship at ${data.row}x${data.col}!`);
       } else if (cell.Status === 0) { 
-        newStatus = 3; 
+        cell.Status = 3;
+        updatedCells = [{row: data.row, col: data.col, status: 3}];
         nextTurn = isPlayer1 ? room.player2 : room.player1;
         room.currentTurn = nextTurn;
         console.log(`Player ${socket.id} MISSED at ${data.row}x${data.col}!`);
       }
 
-      targetBoard[cellIndex].Status = newStatus;
-
       io.to(currentRoomId).emit('shotResult', {
-        row: data.row,
-        col: data.col,
-        status: newStatus,
+        updates: updatedCells,
         shooter: socket.id,
         target: targetSocketId,
         nextTurn: nextTurn
@@ -149,4 +148,59 @@ function checkBothBoardsReady(roomId) {
             turn: room.currentTurn
         });
     }
+}
+
+function checkAndDestroyShip(board, hitRow, hitCol) {
+    let shipCells = [];
+    let visited = new Set();
+    let queue = [{r: hitRow, c: hitCol}];
+
+    while (queue.length > 0) {
+        let curr = queue.shift();
+        let key = `${curr.r}_${curr.c}`;
+
+        if (visited.has(key)) continue;
+        visited.add(key);
+
+        let currentCell = board.find(c => c.Row === curr.r && c.Column === curr.c);
+
+        if (currentCell && (currentCell.Status === 1 || currentCell.Status === 2)) {
+            shipCells.push(currentCell);
+            queue.push({r: curr.r - 1, c: curr.c}); // Верх
+            queue.push({r: curr.r + 1, c: curr.c}); // Низ
+            queue.push({r: curr.r, c: curr.c - 1}); // Ліво
+            queue.push({r: curr.r, c: curr.c + 1}); // Право
+        }
+    }
+
+    let isDestroyed = !shipCells.some(c => c.Status === 1);
+    let updates = [];
+
+    if (isDestroyed) {
+        shipCells.forEach(c => {
+            c.Status = 4; 
+            updates.push({row: c.Row, col: c.Column, status: 4});
+        });
+
+        shipCells.forEach(c => {
+            for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                    let checkRow = c.Row + dr;
+                    let checkCol = c.Column + dc;
+
+                    let neighbor = board.find(b => b.Row === checkRow && b.Column === checkCol);
+
+                    if (neighbor && neighbor.Status === 0) {
+                        neighbor.Status = 3;
+                        updates.push({row: checkRow, col: checkCol, status: 3});
+                    }
+                }
+            }
+        });
+
+    } else {
+        updates.push({row: hitRow, col: hitCol, status: 2});
+    }
+
+    return updates;
 }

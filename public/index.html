@@ -235,18 +235,27 @@
         socket.on('shotResult', (data) => {
             console.log("SERVER RESPONDED:", data);
 
+            let targetBoardData = null;
+            let targetPivot = null;
+
             if (data.target === socket.id) {
-                let cellIndex = currentBoardData.findIndex(c => c.Row == data.row && c.Column == data.col);
-                if (cellIndex !== -1) {
-                    currentBoardData[cellIndex].Status = data.status;
-                    playerPivot.updateData({ data: JSON.parse(JSON.stringify(currentBoardData)) });
-                }
+                targetBoardData = currentBoardData;
+                targetPivot = playerPivot;
             } else if (data.shooter === socket.id) {
-                let cellIndex = opponentBoardData.findIndex(c => c.Row == data.row && c.Column == data.col);
-                if (cellIndex !== -1) {
-                    opponentBoardData[cellIndex].Status = data.status;
-                    opponentPivot.updateData({ data: JSON.parse(JSON.stringify(opponentBoardData)) });
-                }
+                targetBoardData = opponentBoardData;
+                targetPivot = opponentPivot;
+            }
+
+            if (targetBoardData && targetPivot) {
+                
+                data.updates.forEach(update => {
+                    let cellIndex = targetBoardData.findIndex(c => c.Row == update.row && c.Column == update.col);
+                    if (cellIndex !== -1) {
+                        targetBoardData[cellIndex].Status = update.status;
+                    }
+                });
+                
+                targetPivot.updateData({ data: JSON.parse(JSON.stringify(targetBoardData)) });
             }
 
             isMyTurn = (socket.id === data.nextTurn);

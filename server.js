@@ -12,54 +12,39 @@ server.listen(3000, () => {
 });
 
 io.on('connection', (socket) => {
-  console.log("New player connected: " + socket.id);
+  console.log(`New player connected: ${socket.id}`);
   const roomId = joinOrCreateGame(socket.id);
   socket.join(roomId);
-  console.log("Player " + socket.id + " joined room: " + roomId);
+  socket.roomId = roomId;
+  console.log(`Player ${socket.id} joined room: ${socket.roomId}`);
   const room = games[roomId];
   if (room.player1 && room.player2) {
-      console.log("Game ready in room: " + roomId);
+      console.log(`Game ready in room: ${socket.roomId}`);
       io.to(roomId).emit('gameReady', { message: "Game is ready!"});
   }
 
   socket.on('updateField', (boardData) => {
-    for (const roomId in games) {
-      const room = games[roomId];
-      
-      if (room.player1 === socket.id) {
-        room.board1 = boardData; 
-        console.log(`Player 1 saved board in room ${roomId}`);
-        checkBothBoardsReady(roomId);
-        break;
-      } 
-      else if (room.player2 === socket.id) {
-        room.board2 = boardData; 
-        console.log(`Player 2 saved board in room ${roomId}`);
-        checkBothBoardsReady(roomId);
-        break;
-      }
+    const room = games[socket.roomId];
+    if (!room) return;
+    
+    if (room.player1 === socket.id) {
+        room.board1 = boardData;
+        room.player1ShipsCount = 20;
+    } else if (room.player2 === socket.id) {
+        room.board2 = boardData;
+        room.player2ShipsCount = 20;
     }
+    
+    console.log(`Player ${socket.id} saved board in room ${socket.roomId}`);
+    checkBothBoardsReady(socket.roomId);
   });
 
   socket.on('makeShot', (data) => {
-    let currentRoomId = null;
-    let isPlayer1 = false;
+    const { row, col } = data;
+    const room = games[socket.roomId];
+    if (!room) return;
 
-    for (const roomId in games) {
-      if (games[roomId].player1 === socket.id) {
-        currentRoomId = roomId;
-        isPlayer1 = true;
-        break;
-      } else if (games[roomId].player2 === socket.id) {
-        currentRoomId = roomId;
-        isPlayer1 = false;
-        break;
-      }
-    }
-
-    if (!currentRoomId) return;
-
-    const room = games[currentRoomId];
+    const isPlayer1 = room.player1 === socket.id;
 
     if (room.currentTurn !== socket.id) {
       return;
@@ -70,69 +55,76 @@ io.on('connection', (socket) => {
 
     if (!targetBoard) return;
 
-    const cellIndex = targetBoard.findIndex(c => c.Row === data.row && c.Column === data.col);
+    const cell = targetBoard.find(c => c.Row === row && c.Column === col);
 
-    if (cellIndex !== -1) {
-      const cell = targetBoard[cellIndex];
-      let nextTurn = room.currentTurn;
-      let updatedCells = [];
+    if (!cell || (cell.Status !== 0 && cell.Status !== 1)) return;
 
-      if (cell.Status === 1) { 
-        cell.Status = 2;
-        updatedCells = checkAndDestroyShip(targetBoard, data.row, data.col);
+    let nextTurn = room.currentTurn;
+    let updatedCells = [];
 
-        console.log(`Player ${socket.id} HIT/DESTROYED ship at ${data.row}x${data.col}!`);
-      } else if (cell.Status === 0) { 
-        cell.Status = 3;
-        updatedCells = [{row: data.row, col: data.col, status: 3}];
-        nextTurn = isPlayer1 ? room.player2 : room.player1;
-        room.currentTurn = nextTurn;
-        console.log(`Player ${socket.id} MISSED at ${data.row}x${data.col}!`);
+    if (cell.Status === 1) { 
+      cell.Status = 2;
+      if (isPlayer1) {
+          room.player2ShipsCount--;
+      } else {
+          room.player1ShipsCount--;
       }
+      updatedCells = checkAndDestroyShip(targetBoard, row, col);
 
-      io.to(currentRoomId).emit('shotResult', {
-        updates: updatedCells,
-        shooter: socket.id,
-        target: targetSocketId,
-        nextTurn: nextTurn
-      });
+      console.log(`Player ${socket.id} HIT/DESTROYED ship at ${row}x${col}!`);
+    } else if (cell.Status === 0) { 
+      cell.Status = 3;
+      updatedCells = [{row: row, col: col, status: 3}];
+      nextTurn = isPlayer1 ? room.player2 : room.player1;
+      room.currentTurn = nextTurn;
+      console.log(`Player ${socket.id} MISSED at ${row}x${col}!`);
+    }
 
-      let isGameOver = !targetBoard.some(c => c.Status === 1 || c.Status === 2);
-      
-      if (isGameOver) {
-          console.log(`Game Over in room ${currentRoomId}. Winner: ${socket.id}`);
-          io.to(currentRoomId).emit('gameOver', {
-              winner: socket.id
-          });
-      }
+    io.to(socket.roomId).emit('shotResult', {
+      updates: updatedCells,
+      shooter: socket.id,
+      target: targetSocketId,
+      nextTurn: nextTurn
+    });
+
+    const targetRemainingShips = isPlayer1 ? room.player2ShipsCount : room.player1ShipsCount;
+    const isGameOver = targetRemainingShips === 0;
+    
+    if (isGameOver) {
+        console.log(`Game Over in room ${socket.roomId}. Winner: ${socket.id}`);
+        io.to(socket.roomId).emit('gameOver', {
+            winner: socket.id
+        });
+        delete games[socket.roomId];
     }
   });
 
   socket.on('disconnect', () => {
-    console.log("Player disconnected: " + socket.id);
-    for (const roomId in games) {
-      const room = games[roomId];
-      if (room.player1 === socket.id || room.player2 === socket.id) {
-        console.log("Room " + roomId + " is affected by disconnection of player: " + socket.id);
-        io.to(roomId).emit('opponentLeft', { message: "Your opponent has left the game." });
-        delete games[roomId]; 
-        break; 
+    console.log(`Player disconnected: ${socket.id}`);
+    const room = games[socket.roomId];
+
+    if (!room) return;
+
+      console.log(`Room ${socket.roomId} is affected by disconnection of player: ${socket.id}`);
+      io.to(socket.roomId).emit('opponentLeft', { message: "Your opponent has left the game." });
+      if (waitingRoomId === socket.roomId) {
+          waitingRoomId = null;
       }
-    }
+      delete games[socket.roomId];  
   });
+
 });
 
 const games = {};
+let waitingRoomId = null;
 
 function joinOrCreateGame(socketId) {
-
-    for (const roomId in games) {
-        const room = games[roomId];
+    if (waitingRoomId) {
+        const currentWaitingRoom = waitingRoomId;
+        games[currentWaitingRoom].player2 = socketId;
         
-        if (room.player1 && !room.player2) {
-          room.player2 = socketId;
-          return roomId;
-        }
+        waitingRoomId = null;
+        return currentWaitingRoom; 
     }
 
     const newRoomId = "game_" + Date.now(); 
@@ -141,6 +133,7 @@ function joinOrCreateGame(socketId) {
         player2: null
     };
     
+    waitingRoomId = newRoomId;
     return newRoomId;
 }
 
@@ -160,9 +153,10 @@ function checkBothBoardsReady(roomId) {
 }
 
 function checkAndDestroyShip(board, hitRow, hitCol) {
-    let shipCells = [];
-    let visited = new Set();
-    let queue = [{r: hitRow, c: hitCol}];
+    const shipCells = [];
+    const visited = new Set();
+    const queue = [{r: hitRow, c: hitCol}];
+    const boardMap = new Map(board.map(c => [`${c.Row}_${c.Column}`, c]));
 
     while (queue.length > 0) {
         let curr = queue.shift();
@@ -171,7 +165,7 @@ function checkAndDestroyShip(board, hitRow, hitCol) {
         if (visited.has(key)) continue;
         visited.add(key);
 
-        let currentCell = board.find(c => c.Row === curr.r && c.Column === curr.c);
+        let currentCell = boardMap.get(`${curr.r}_${curr.c}`);
 
         if (currentCell && (currentCell.Status === 1 || currentCell.Status === 2)) {
             shipCells.push(currentCell);
@@ -197,7 +191,7 @@ function checkAndDestroyShip(board, hitRow, hitCol) {
                     let checkRow = c.Row + dr;
                     let checkCol = c.Column + dc;
 
-                    let neighbor = board.find(b => b.Row === checkRow && b.Column === checkCol);
+                    let neighbor = boardMap.get(`${checkRow}_${checkCol}`);
 
                     if (neighbor && neighbor.Status === 0) {
                         neighbor.Status = 3;

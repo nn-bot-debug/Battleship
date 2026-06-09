@@ -16,14 +16,14 @@
         <div id="opponentBoard"></div>
         <div style="text-align: center; padding: 15px;">
             <div id="controlsContainer" style="display: inline-block; margin-left: 20px;">
-                <button id="randomizeBtn" style="padding: 10px 20px; font-size: 16px; cursor: pointer; background-color: #68A6E0; border: none; border-radius: 5px; color: #11022d; font-weight: bold;">
+                <button id="randomizeBtn">
                     Randomize Ships
                 </button>
-                <button id="saveBtn" style="padding: 10px 20px; font-size: 16px; cursor: pointer; background-color: #4CAF50; border: none; border-radius: 5px; color: white; font-weight: bold; display: none;">
+                <button id="saveBtn">
                     Save & Ready
                 </button>
             </div>
-            <div id="statusMessage" style="text-align: center; color: white; font-size: 18px; display: none; width: 100%; padding: 15px;">
+            <div id="statusMessage">
                     Field saved! Awaiting opponent...
             </div>
         </div>
@@ -249,8 +249,8 @@
             if (targetBoardData && targetPivot) {
                 
                 data.updates.forEach(update => {
-                    let cellIndex = targetBoardData.findIndex(c => c.Row == update.row && c.Column == update.col);
-                    if (cellIndex !== -1) {
+                    let cellIndex = (update.row - 1) * 10 + (update.col - 1);
+                    if (targetBoardData[cellIndex]) {
                         targetBoardData[cellIndex].Status = update.status;
                     }
                 });
@@ -273,7 +273,7 @@
                 let rowIdx = cell.rowIndex;
                 let colIdx = cell.columnIndex;
                 
-                if (cell.value === 0 || cell.value === 1) { 
+                if (cell.value === 0) { 
                     console.log("Shooting - row: " + rowIdx + ", column: " + colIdx);
                     socket.emit('makeShot', { row: rowIdx, col: colIdx });
                 }
